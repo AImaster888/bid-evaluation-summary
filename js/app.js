@@ -11,7 +11,7 @@
     recorder: '', staff: [], threshold: 70, tieRule: 1, tieWinner: '',
     members: [1, 2, 3, 4, 5].map(blankMember),
     vendors: [1, 2, 3].map(() => ({ name: '', price: '' })),
-    items: [{ name: '', max: 100 }],
+    items: [1, 2, 3, 4, 5].map(() => ({ name: '', max: '' })),
     scores: [], qa: '', discussed: false, hasDifference: '', differenceHandling: '', differenceAction: '',
     hasInitialDifference: '', initialDifference: '', hasDissent: '', dissent: '', tieMethod: '', majorityPassed: false,
     templateConfirmed: false, noAwardConfirmed: false, round2: [],
@@ -427,7 +427,7 @@
     }
     if (e.target.dataset.kind) { kind = e.target.dataset.kind; renderResult(); }
     const add = e.target.dataset.add, remove = e.target.dataset.remove;
-    if (add) cs[add].push(add === 'members' ? blankMember() : add === 'vendors' ? { name: '', price: '' } : { name: '', max: 0 });
+    if (add) cs[add].push(add === 'members' ? blankMember() : add === 'vendors' ? { name: '', price: '' } : { name: '', max: '' });
     if (remove) {
       const parts = remove.split(':'), key = parts[0], i = Number(parts[1]);
       if (cs[key].length <= 1) return;

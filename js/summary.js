@@ -54,8 +54,46 @@
     return '5.序位第一同分之決定方式：' + names(tie.indexes) + '序位合計值相同，' + how + '，由' + names([res.winner]) + '列第一。';
   }
 
-  /* 一張總表最多 3 家廠商 */
-  function fillTable(table, cs, res, group, codes) {
+  /* 版面估算（單位 twips）：文字占幾行，半形算半個字 */
+  const PAGE = 16838 - 949 - 907, SIGN = 590, SIGN_SPACE = 800; // A4 可用高度、簽名標題列、至少留給簽名的空間
+  const wide = t => Array.from(t).reduce((a, c) => a + (c.charCodeAt(0) < 256 ? 0.5 : 1), 0);
+  const linesOf = (t, per) => String(t || '').split('\n').reduce((a, s) => a + Math.max(1, Math.ceil(wide(s) / per)), 0);
+
+  /* 委員評分列以下的高度：委員名單、其他記事、簽名欄 */
+  function tailHeight(cs, notes, compact) {
+    const row = compact ? 430 : 575, line = compact ? 360 : 440;
+    let h = SIGN + Math.max(compact ? 0 : 2325, linesOf(notes, 28) * (compact ? 300 : 360));
+    for (let s = 0; s < cs.members.length; s += 6) {
+      const six = cs.members.slice(s, s + 6), most = fn => Math.max.apply(null, six.map(m => linesOf(fn(m), 3)));
+      h += Math.max(row, most(m => m.name) * line) + Math.max(row, most(m => m.job) * line) + row;
+    }
+    return h;
+  }
+
+  /* 一張總表放得進一頁就照範本列高；放不下先縮小列高，仍放不下才把委員名單以下移到次頁 */
+  function layoutOf(cs, res, notes, caseLine) {
+    const names = Math.max.apply(null, res.vendors.map(v => linesOf(v.name, 8)));
+    const height = compact => 1320 + linesOf(caseLine, 34) * 400 +
+      (compact ? 430 + Math.max(820, names * 360 + 430) : 510 + Math.max(1260, Math.max(598, names * 440) + 596)) +
+      (cs.members.length + 4) * (compact ? 430 : 567) + tailHeight(cs, notes, compact) + SIGN_SPACE;
+    return height(false) <= PAGE ? 'normal' : height(true) <= PAGE ? 'compact' : 'split';
+  }
+  const shrink = xml => xml.replace(/w:line="360"/g, 'w:line="300"').replace(/w:line="440"/g, 'w:line="360"')
+    .replace(/w:afterLines="100" w:after="380"/g, 'w:after="100"')
+    .replace(/(<w:trHeight [^>]*w:val=)"(\d+)"/g, (m, a, h) => a + (h === '2325' ? '"0"' : '"430"'));
+
+  const noteLinesOf = (cs, res, codes) => {
+    const notes = F.notes(cs, res);
+    return [
+      '1.評選委員是否先就各評選項目、受評廠商資料及工作小組初審意見，經逐項討論後，再予評分：' + notes.discussed,
+      '2.不同委員評選結果有無明顯差異情形（如有，其情形及處置）：' + notes.difference,
+      '3.評選委員會或個別委員評選結果與工作小組初審意見有無差異情形（如有，其情形及處置）：' + notes.initial
+    ].concat(tieLine(cs, res, codes) || []);
+  };
+  const allNotes = lines => lines.concat('4.評選結果於簽報機關首長或其授權人員核定後方生效。').join('\n');
+
+  /* 一張總表最多 3 家廠商。layout 見 layoutOf，again 是次頁要重複的表頭 */
+  function fillTable(table, cs, res, group, codes, layout, again) {
     const rows = table.match(ROW_RE);
     const prefix = table.slice(0, table.indexOf(rows[0]));
     const three = fn => [0, 1, 2].map(i => (group[i] ? fn(group[i]) : ''));
@@ -79,11 +117,11 @@
       out.push(setRow(row, values));
     }
 
-    const wide = fn => [undefined].concat(three(fn));
-    out.push(setRow(rows[10], wide(v => money(v.price))));
-    out.push(setRow(rows[11], wide(v => v.total + '／' + v.averageText)));
-    out.push(setRow(rows[12], wide(v => String(v.rankSum))));
-    out.push(setRow(rows[13], wide(v => !v.qualified ? '未達' + cs.threshold + '分' :
+    const cells = fn => [undefined].concat(three(fn));
+    out.push(setRow(rows[10], cells(v => money(v.price))));
+    out.push(setRow(rows[11], cells(v => v.total + '／' + v.averageText)));
+    out.push(setRow(rows[12], cells(v => String(v.rankSum))));
+    out.push(setRow(rows[13], cells(v => !v.qualified ? '未達' + cs.threshold + '分' :
       res.tie && res.tie.resolved && res.tie.indexes.indexOf(v.index) >= 0
         ? (v.index === res.winner ? '1（優勝）' : '1（同分）')
         : String(v.place))));
@@ -102,19 +140,14 @@
       });
     }
 
-    const notes = F.notes(cs, res);
-    let n = -1;
-    const lines = [
-      '1.評選委員是否先就各評選項目、受評廠商資料及工作小組初審意見，經逐項討論後，再予評分：' + notes.discussed,
-      '2.不同委員評選結果有無明顯差異情形（如有，其情形及處置）：' + notes.difference,
-      '3.評選委員會或個別委員評選結果與工作小組初審意見有無差異情形（如有，其情形及處置）：' + notes.initial
-    ];
-    const tieText = tieLine(cs, res, codes);
+    const all = noteLinesOf(cs, res, codes), lines = all.slice(0, 3), tieText = all[3];
     let i = -1;
     /* 範本此列為固定高度，填入答覆後會被裁掉，改為最小高度 */
     /* 範本此列也不可跨頁，超過一頁的文字會被截掉；一頁約 41 行、每行約 28 字，記事過長時改為可跨頁 */
-    const noteLines = lines.concat(tieText || []).join('\n').split('\n').reduce((a, t) => a + Math.ceil(t.length / 28), 0);
-    const noteRow = noteLines > 30 ? rows[17].replace('<w:cantSplit/>', '') : rows[17];
+    const noteLines = all.join('\n').split('\n').reduce((a, t) => a + Math.ceil(t.length / 28), 0);
+    const next = 2710 + tailHeight(cs, allNotes(all), false); // 次頁高度，2710 是表頭
+    const long = noteLines > 30 || (layout === 'split' && next > PAGE);
+    const noteRow = long ? rows[17].replace('<w:cantSplit/>', '') : rows[17];
     out.push(noteRow.replace('<w:trHeight w:hRule="exact"', '<w:trHeight').replace(CELL_RE, cell => {
       i++;
       if (i !== 1) return cell;
@@ -126,7 +159,13 @@
       return result;
     }));
 
-    return prefix + out.slice(0, tailAt).join('') + D.keepNext(out.slice(tailAt).join('')) + '</w:tbl>';
+    const top = out.slice(0, tailAt).join(''), tail = out.slice(tailAt).join('');
+    const rest = layout === 'split' && long ? tail : D.keepNext(tail); // 記事超過一頁時若強制同頁，次頁會只剩表頭
+    if (layout === 'split') {
+      const tight = next + SIGN_SPACE > PAGE; // 次頁簽名空間不足時也縮小列高
+      return prefix + top + '</w:tbl>' + again(group.map(v => code(codes ? codes[v.index] : v.index)).join('、')) + prefix + (tight ? shrink(rest) : rest) + '</w:tbl>';
+    }
+    return prefix + (layout === 'compact' ? shrink(top + rest) : top + rest) + '</w:tbl>';
   }
 
   /* template：{ 檔名: XML }；parts 回傳填好的 XML（預覽也用這份），build 回傳 .docx 的 Uint8Array */
@@ -138,22 +177,29 @@
     const tail = xml.slice(sectAt);
     const table = body.match(/<w:tbl>[\s\S]*?<\/w:tbl>/)[0];
 
-    const roc = D.rocDate(cs.date);
+    const roc = D.rocDate(cs.date), dateText = '日期：' + (roc ? roc.y + '年' + roc.m + '月' + roc.d + '日' : '　年　月　日');
+    /* 一行放不下時日期另起一行，避免「日」字單獨折行 */
+    const oneLine = '採購案：' + cs.caseName + '　　　' + dateText;
+    const caseLine = wide(oneLine) <= 34 ? oneLine : '採購案：' + cs.caseName + '\n' + dateText;
     let before = body.slice(0, body.indexOf(table));
     const afterTable = body.slice(body.indexOf(table) + table.length);
     D.paragraphs(before).forEach(p => {
       const t = D.text(p);
       if (t.indexOf('（機關名稱）') >= 0) before = before.replace(p, () => D.setText(p, cs.agency || ''));
       else if (t.indexOf('採購案：') === 0) {
-        const date = roc ? roc.y + '年' + roc.m + '月' + roc.d + '日' : '　年　月　日';
-        before = before.replace(p, () => D.after(p, '採購案：', cs.caseName + '　　　日期：' + date));
+        before = before.replace(p, () => D.after(p, '採購案：', caseLine.slice(4))
+          .replace('w:left="851" w:hanging="851"', 'w:left="1120" w:hanging="1120"'));
       }
     });
 
     const pagesOf = (c, r, head, codes, after) => {
-      const list = [];
+      const list = [], layout = layoutOf(c, r, allNotes(noteLinesOf(c, r, codes)), caseLine);
+      const again = ids => {
+        const p = D.paragraphs(head).find(q => D.text(q).indexOf('採購案：') === 0);
+        return head.replace('<w:pPr>', '<w:pPr><w:pageBreakBefore/>') + D.paragraphLike(p, '（續前頁）廠商編號：' + ids);
+      };
       for (let s = 0; s < r.vendors.length; s += 3) {
-        list.push(head + fillTable(table, c, r, r.vendors.slice(s, s + 3), codes) + after);
+        list.push(head + fillTable(table, c, r, r.vendors.slice(s, s + 3), codes, layout, again) + after);
       }
       return list;
     };

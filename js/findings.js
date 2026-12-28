@@ -29,7 +29,9 @@
       : '依採購評選委員會審議規則' + ACTIONS[act] + '。';
     /* 選「無」而討論情形沒寫認定時補上；討論情形已寫到決議者，認定要放在決議之前 */
     const add = !diff && !/(^|[，；。\n])[^，；。\n不未難]*認定無明顯差異/.test(body);
-    return (signs.length ? '評選結果有下列情形：\n' + signs.join('；\n') + '。\n經委員會討論' + (add && decided ? '認定無明顯差異情形' : '') + '：' : '辦理情形：') +
+    /* 使用者已從「經委員會…」寫起時，不重複加「經委員會討論」 */
+    const lead = (/^案?經(本|採購)?(評選)?委員會/.test(body) ? '' : '經委員會討論') + (add && decided ? '認定無明顯差異情形' : '');
+    return (signs.length ? '評選結果有下列情形：\n' + signs.join('；\n') + '。\n' + lead + (lead && '：') : '辦理情形：') +
       body + (add && !decided ? '認定無明顯差異情形，' : '') + rule;
   }
 

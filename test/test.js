@@ -407,4 +407,30 @@ test('紀錄：非召集人主持寫主席致詞、第二輪標明、空白人�
   assert.ok(ps().some(t => t === '拾、主席致詞：（略）') && !ps().some(t => t.includes('召集人致詞')));
 });
 
+test('總表版面：放得下照範本、放不下縮列高、仍放不下才分頁並補表頭', () => {
+  const rows = n => Array.from({ length: n }, () => [90, 80, 75, 72]);
+  const xml = (n, o) => { const cs = Object.assign(byTotals(rows(n), 70), { differenceHandling: '' }, o); return xmlOf(Summary.build(T.summary, cs, run(cs).res)); };
+  const pages = x => x.split('<w:pageBreakBefore/>').length, small = x => x.includes('w:val="430"');
+  const five = xml(5), seven = xml(7), long = xml(7, { hasDifference: 'yes', differenceAction: '1', differenceHandling: '說明'.repeat(250) });
+  assert.ok(pages(five) === 2 && !small(five)); // 4 家廠商共 2 張
+  assert.ok(pages(seven) === 2 && small(seven) && seven.includes('職業'));
+  assert.strictEqual(pages(long), 4);
+  const huge = xml(7, { hasDifference: 'yes', differenceAction: '1', differenceHandling: '說明'.repeat(1000) });
+  assert.ok(!huge.slice(huge.indexOf('（續前頁）'), huge.indexOf('其他記事')).includes('<w:keepNext/>')); // 次頁不可只剩表頭
+  assert.ok(long.includes('（續前頁）廠商編號：甲、乙、丙') && long.includes('（續前頁）廠商編號：丁'));
+  const date = name => Docx.paragraphs(xml(5, { caseName: name })).filter(p => Docx.text(p).startsWith('採購案：'))[0].includes('<w:br/>');
+  assert.ok(!date('短案名工程') && date('一一五年度辦公廳舍整修工程（虛構測試案）'));
+});
+
+test('紀錄：案名以「案）」結尾不補案字、須知一段寫完、不重複「經委員會」', () => {
+  const cs = byTotals([[82, 90, 84], [79, 90, 84], [84, 90, 85], [83, 90, 82], [85, 90, 84]], 80);
+  Object.assign(cs, { caseName: '虛構工程（測試案）', hasDifference: 'yes', differenceAction: '1', differenceHandling: '經委員會逐一檢視，尚無不公' });
+  const text = () => Docx.paragraphs(xmlOf(Minutes.build(T.minutes, cs, run(cs).res))).map(Docx.text);
+  assert.ok(text()[0].startsWith('「虛構工程（測試案）」採購評選委員會第'));
+  assert.ok(text().includes('評選委員確認知悉「採購評選委員會委員須知」內容，且無應辭職或予以解聘之情形。') && !text().some(t => t.startsWith('或予以')));
+  assert.ok(text().join('').includes('經委員會逐一檢視') && !text().join('').includes('經委員會討論：'));
+  cs.differenceHandling = '委員說明理由';
+  assert.ok(text().join('').includes('經委員會討論：委員說明理由'));
+});
+
 console.log('共 ' + count + ' 項全部通過');

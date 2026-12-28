@@ -67,7 +67,8 @@
 
     edit('「○○」', p => {
       const q = D.replace(p, '第2次', '第' + (cs.meetingNo || 2) + '次'); // 先改次別，案名可能也含「第2次」
-      return D.replace(q, /案$/.test(cs.caseName) ? '○○」案' : '○○', cs.caseName + (/案$/.test(cs.caseName) ? '」' : ''));
+      const named = /案[）)]?$/.test(cs.caseName); // 案名已有「案」字就不再補
+      return D.replace(q, named ? '○○」案' : '○○', cs.caseName + (named ? '」' : ''));
     });
     edit('壹、', p => D.after(p, '會議時間：', roc
       ? roc.y + '年' + roc.m + '月' + roc.d + '日（星期' + roc.week + '）' + D.clock(cs.startTime) : ''));
@@ -127,6 +128,10 @@
 
     /* 拾伍起到簽名欄排在同一頁 */
     ['拾伍', '拾陸', '（本會議紀錄應於'].forEach(prefix => edit(prefix, D.keepNext));
+
+    /* 範本把這句拆成兩段，合併後自動折行 */
+    edit('或予以解聘之情形', () => '');
+    edit('評選委員確認知悉', p => D.paragraphLike(p, D.text(p) + '或予以解聘之情形。', '<w:ind w:left="560"/>'));
 
     /* 詢答事項：接在標題後面逐行加段落。須最後才插入，否則內容會被當成範本段落改寫 */
     const body = D.paragraphs(xml).find(p => D.text(p).indexOf('評選委員確認知悉') === 0);

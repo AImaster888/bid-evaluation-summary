@@ -30,8 +30,12 @@ with sync_playwright() as pw:
     for i, m in enumerate(c['members']):
         F('members.%d.name' % i).fill(m['name']); F('members.%d.type' % i).select_option(m['type']); F('members.%d.job' % i).fill(m['job']); F('members.%d.title' % i).select_option(m['title'])
     for i, v in enumerate(c['vendors']): F('vendors.%d.name' % i).fill(v['name']); F('vendors.%d.price' % i).fill(str(v['price']))
+    rows = lambda: pg.locator('[data-remove^="items:"]').count()
+    ok('評選項目預設 5 項、配分空白', rows() == 5 and F('items.4.max').input_value() == '')
+    pg.click('[data-add="items"]'); ok('可增加為 6 項', rows() == 6)
+    while rows() > len(c['items']): pg.locator('[data-remove^="items:"]').last.click()
+    ok('可刪減項目', rows() == len(c['items']))
     for i, it in enumerate(c['items']):
-        if i: pg.click('[data-add="items"]')
         F('items.%d.name' % i).fill(it['name']); F('items.%d.max' % i).fill(str(it['max']))
     ok('第 1 步完成', states()[0] == '完成', states()); pg.click('#next')
     F('scores.0.0.0').click()

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>評選彙整工具（序位法）</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#1c1f23;font-family:"Microsoft JhengHei",system-ui,sans-serif;font-size:16px;line-height:1.6}
+header,main{max-width:1100px;margin:0 auto;padding:12px 20px}
+h1{font-size:22px;margin:8px 0 0}
+h2{font-size:18px;margin:24px 0 8px;border-bottom:2px solid #1b4f8a;padding-bottom:4px}
+.sub{color:#616b78;font-size:14px}
+table{border-collapse:collapse;width:100%;margin:6px 0}
+th,td{border:1px solid #d8dce2;padding:4px 6px;text-align:left}
+th{background:#f0f2f5}
+input,select,textarea{font:inherit;padding:4px 6px;border:1px solid #c5cbd3;border-radius:4px;width:100%}
+input[type=checkbox]{width:auto}
+input.num{text-align:right}
+td.act{width:70px;text-align:center}
+td.act button{padding:2px 10px;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+button{font:inherit;padding:7px 14px;border:0;border-radius:4px;background:#1b4f8a;color:#fff;cursor:pointer}
+button.minor{background:#59616e}
+button:disabled{background:#aab1bb;cursor:not-allowed}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.bad{background:#fdecea;color:#b3261e;padding:8px 12px;border-radius:4px}
+.warn{background:#fdf3e0;color:#7a5000;padding:8px 12px;border-radius:4px}
+.ok{background:#e9f5ee;color:#1a6b3c;padding:8px 12px;border-radius:4px}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.steps button{flex:1;min-width:170px;background:#eef1f5;color:#1c1f23;text-align:left;border:2px solid transparent}
+.steps button.on{border-color:#1b4f8a;background:#fff;font-weight:bold}
+.steps small{display:block;font-weight:normal;color:#616b78}
+.steps small.miss{color:#b3261e}
+.steps small.done{color:#1a6b3c}
+section[hidden],table[hidden],button[hidden]{display:none}
+table.off{display:none}
+.tabs button{background:#eef1f5;color:#1c1f23}
+.tabs button.on{background:#1b4f8a;color:#fff}
+tr.sum td{background:#f0f2f5;font-weight:bold;text-align:right}
+tr.sum td:first-child{text-align:left}
+label.check{display:block;margin:8px 0}
+.todo{margin:12px 0}
+.todo button{display:block;background:none;color:#b3261e;padding:2px 0;text-align:left;text-decoration:underline}
+.nav{justify-content:space-between;border-top:1px solid #d8dce2;padding-top:12px}
+#sheets{background:#e6e9ed;padding:16px;overflow:auto;max-height:75vh}
+.sheet{width:210mm;min-height:297mm;margin:0 auto 16px;background:#fff;color:#000;box-shadow:0 1px 4px rgba(0,0,0,.3);font-family:"標楷體","DFKai-SB",serif}
+.sheet p{margin:0;overflow-wrap:anywhere}
+.sheet table{table-layout:fixed;margin:0;width:auto}
+.sheet td{border:.5pt solid #000;padding:0 1.4pt}
+.sheet .keep table{margin-top:-.5pt}
+.sheet td.slash{background:linear-gradient(to top right,transparent calc(50% - .4pt),#000 calc(50% - .4pt),#000 calc(50% + .4pt),transparent calc(50% + .4pt));print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.sheet .foot{margin-top:16pt;text-align:center;font-size:8pt;color:#555}
+@media print{
+  header,.noprint,.todo{display:none!important}
+  main{max-width:none;margin:0;padding:0}
+  #sheets{background:none;padding:0;overflow:visible;max-height:none}
+  .sheet{width:auto;min-height:0;margin:0;padding:0!important;box-shadow:none}
+  .sheet+.sheet{break-before:page}
+  .sheet .foot{display:none}
+  .sheet .keep,.sheet tr.whole{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>評選彙整工具（序位法）</h1>
+  <div class="sub"><b>測試中，請勿直接用於正式評選。</b>承辦人／工作小組使用。離線執行、不上傳、不自動儲存。版本 v0.3.13（2026-12-28）</div>
+</header>
+<main>
+  <div class="bar noprint">
+    <button id="load" class="minor">匯入案件檔</button>
+    <button id="save" class="minor">匯出案件檔</button>
+    <button id="blank" class="minor">清空重填</button>
+    <input type="file" id="file" accept=".json" hidden>
+  </div>
+  <div class="steps noprint">
+    <button data-go="1">1 基本資料<small></small></button>
+    <button data-go="2">2 登打分數<small></small></button>
+    <button data-go="3">3 會議內容<small></small></button>
+    <button data-go="4">4 預覽輸出<small></small></button>
+  </div>
+  <div id="form">
+    <section data-step="1" id="part1" class="noprint"></section>
+    <section data-step="2" class="noprint">
+      <div id="part2"></div>
+      <h2>計算結果</h2>
+      <div id="result"></div>
+      <div id="part2tie"></div>
+    </section>
+    <section data-step="3" id="part3" class="noprint"></section>
+    <section data-step="4">
+      <div class="bar tabs noprint">
+        <button data-kind="summary">評選總表</button>
+        <button data-kind="minutes">會議紀錄</button>
+      </div>
+      <div class="bar noprint">
+        <button id="dl-summary">下載評選總表（Word）</button>
+        <button id="dl-minutes">下載會議紀錄（Word）</button>
+        <button id="pdf">存成 PDF</button>
+      </div>
+      <div class="sub noprint">存成 PDF：在列印視窗的目的地選「另存為 PDF」。內容與 Word 相同，分頁位置可能略有不同。</div>
+      <div id="sheets"></div>
+    </section>
+  </div>
+  <div id="todo" class="todo"></div>
+  <div class="bar nav noprint">
+    <button id="prev" class="minor">上一步</button>
+    <button id="next">下一步</button>
+  </div>
+</main>
+<script src="js/templates.js"></script>
+<script src="js/docx.js"></script>
+<script src="js/calc.js"></script>
+<script src="js/findings.js"></script>
+<script src="js/summary.js"></script>
+<script src="js/minutes.js"></script>
+<script src="js/preview.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

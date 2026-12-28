@@ -1,0 +1,16 @@
+# 含真實廠商與委員姓名，不上傳
+範例產出/
+
+# 備份與暫存
+*.bak*
+__pycache__/
+
+# 測試產物不上傳，只留測試程式與主要報告
+test/*/
+!test/session/
+test/session/*
+!test/session/*.py
+!test/session/*.js
+!test/session/report.md
+# 取自實際案件的分數，只留本機
+test/session/two_cases.py

@@ -27,6 +27,8 @@
     '<input type="' + (type || 'text') + '" data-p="' + path + '" value="' + esc(value) + '" ' + (extra || '') + '>';
   const select = (path, value, options) => '<select data-p="' + path + '">' + options.map(o =>
     '<option value="' + o[0] + '"' + (String(value) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+  /* 分數格：後面接一行小字顯示問題 */
+  const scoreInput = (path, value) => input(path, value, 'number', 'class="num" step="any" data-score') + '<small class="why"></small>';
   const field = (label, html) => '<label>' + label + html + '</label>';
   const label = (path, value) => '<span data-label="' + path + '">' + esc(value) + '</span>'; // 隨輸入欄同步的文字
   const check = (path, value, text) => '<label class="check"><input type="checkbox" data-p="' + path + '"' + (value ? ' checked' : '') + '> ' + text + '</label>';
@@ -85,8 +87,8 @@
       '<table data-member="' + mi + '"' + (m.present ? '' : ' hidden') + '><tr><th>委員 ' + (mi + 1) + '　' + label('members.' + mi + '.name', m.name) + '</th>' +
       cs.vendors.map((v, vi) => '<th>' + label('vendors.' + vi + '.name', v.name) + '</th>').join('') + '</tr>' +
       cs.items.map((it, ii) => '<tr><td>' + label('items.' + ii + '.name', it.name) + '（' + label('items.' + ii + '.max', it.max) + '）</td>' +
-        cs.vendors.map((v, vi) => '<td>' + input('scores.' + mi + '.' + vi + '.' + ii,
-          (((cs.scores[mi] || [])[vi] || [])[ii]), 'number', 'class="num" step="any"') + '</td>').join('') + '</tr>').join('') +
+        cs.vendors.map((v, vi) => '<td>' + scoreInput('scores.' + mi + '.' + vi + '.' + ii,
+          ((cs.scores[mi] || [])[vi] || [])[ii]) + '</td>').join('') + '</tr>').join('') +
       '<tr class="sum"><td>總分（序位）</td>' + cs.vendors.map((v, vi) => '<td data-sum="' + mi + '.' + vi + '"></td>').join('') + '</tr>' +
       '</table>').join('') + '<div class="bar"><button id="next-member">下一位委員</button></div>';
     $('#part2').innerHTML = h;
@@ -110,7 +112,7 @@
   /* ---------- 計算結果 ---------- */
   function state(kind) {
     const errors = Calc.validate(cs);
-    if (errors.length) return { errors: errors };
+    if (errors.length) return { errors: Array.isArray(cs.members) ? errors.concat(Findings.basics(cs, kind)) : errors };
     const res = Calc.compute(cs);
     return { errors: Findings.blockers(cs, res, kind), res: res };
   }
@@ -153,10 +155,11 @@
     document.querySelectorAll('[data-go]').forEach(b => {
       const n = Number(b.dataset.go), miss = n === 4 ? list.length : list.filter(x => x.step === n).length;
       const known = n === 1 || summary.res; // 前面的資料不完整時，後面的步驟還無法判斷
+      const wait = !known && (n === 3 || !miss); // 第 3 步要等分數算出，才知道全部要填的項目
       const s = b.querySelector('small');
       b.className = n === step ? 'on' : '';
-      s.className = miss ? 'miss' : known ? 'done' : '';
-      s.textContent = miss ? '還缺 ' + miss + ' 項' : !known ? '待前面步驟完成' : n === 4 ? '可以輸出' : '完成';
+      s.className = wait ? '' : miss ? 'miss' : 'done';
+      s.textContent = wait ? '待前面步驟完成' : miss ? '還缺 ' + miss + ' 項' : n === 4 ? '可以輸出' : '完成';
     });
     const show = list.filter(x => step === 4 || x.step === step);
     $('#todo').innerHTML = !show.length ? '' : '<div class="bad">' + (step === 4 ? '還缺下列項目，點選可跳到該欄位：' : '這一步還缺：') +
@@ -164,14 +167,29 @@
       (show.length > 12 ? '…等共 ' + show.length + ' 項' : '') + '</div>';
   }
 
-  /* 登打中的委員、各委員總分與序位 */
+  /* 逐格標示分數問題。空白格離開後才標紅，避免新案件整片紅字 */
+  let left = {};
+  function markScores() {
+    document.querySelectorAll('[data-score]').forEach(e => {
+      const k = e.dataset.p.split('.'), blank = e.value === '' && !e.validity.badInput;
+      const why = e.validity.badInput ? '須為數字，小數最多 2 位' : Calc.scoreProblem(e.value, cs.items[k[3]].max);
+      const show = why && (!blank || left[e.dataset.p] || left[k[0] + '.' + k[1]]);
+      if (show) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid');
+      const note = e.nextElementSibling;
+      note.className = show ? 'why' : 'why hint';
+      note.textContent = show ? why : !why && Number(e.value) === 0 ? '0 分，請確認' : '';
+    });
+  }
+
+  /* 登打中的委員、各委員總分與序位；有錯的分數不列合計，也不打勾 */
   function renderScores() {
+    markScores();
     const present = Calc.presentIndexes(cs);
     if (present.indexOf(member) < 0) member = present.length ? present[0] : -1;
     cs.members.forEach((m, mi) => {
       const totals = cs.vendors.map((v, vi) => {
         const cells = cs.items.map((it, ii) => ((cs.scores[mi] || [])[vi] || [])[ii]);
-        return cells.some(x => x == null || String(x).trim() === '' || isNaN(x)) ? null : cells.reduce((a, x) => a + Math.round(x * 1000), 0);
+        return cells.some((x, ii) => Calc.scoreProblem(x, cs.items[ii].max)) ? null : cells.reduce((a, x) => a + Math.round(x * 1000), 0);
       });
       const full = totals.every(t => t !== null);
       totals.forEach((t, vi) => {
@@ -202,7 +220,11 @@
   }
   const pageStyle = document.head.appendChild(document.createElement('style'));
 
+  /* 離開登打中的委員：之後未填的格子要標紅 */
+  const leave = () => { if (step === 2) left['scores.' + member] = true; };
+
   function go(n, path) {
+    leave();
     step = Math.min(4, Math.max(1, n));
     const p = (path || '').split('.');
     if (p[0] === 'scores') member = Number(p[1]);
@@ -283,8 +305,8 @@
         '<table><tr><th>委員 ' + (mi + 1) + '　' + esc(cs.members[mi].name) + '</th>' +
         heads.map(n => '<th>' + esc(n) + '</th>').join('') + '</tr>' +
         cs.items.map((it, ii) => '<tr><td>' + esc(it.name) + '（' + esc(it.max) + '）</td>' +
-          tie.remaining.map(vi => '<td>' + input('round2.' + mi + '.' + vi + '.' + ii,
-            (((cs.round2[mi] || [])[vi] || [])[ii]), 'number', 'class="num" step="any"') + '</td>').join('') + '</tr>').join('') +
+          tie.remaining.map(vi => '<td>' + scoreInput('round2.' + mi + '.' + vi + '.' + ii,
+            ((cs.round2[mi] || [])[vi] || [])[ii]) + '</td>').join('') + '</tr>').join('') +
         '</table>').join('') +
       check('discussed2', cs.discussed2, '再行綜合評選：委員已就各評選項目、廠商資料及初審意見逐項討論後評分') +
       differenceFields('2', '再行綜合評選：') +
@@ -418,9 +440,10 @@
 
   $('#form').addEventListener('click', e => {
     const tab = e.target.closest('[data-member-tab]');
-    if (tab) { member = Number(tab.dataset.memberTab); renderScores(); }
+    if (tab) { leave(); member = Number(tab.dataset.memberTab); renderScores(); }
     if (e.target.id === 'next-member') {
       const present = Calc.presentIndexes(cs);
+      leave();
       member = present[present.indexOf(member) + 1];
       renderScores();
       $('[data-member="' + member + '"] input').focus();
@@ -435,7 +458,21 @@
       if (name && !window.confirm('刪除「' + name + '」及其分數？')) return;
       removeRow(key, i);
     }
-    if (add || remove) { dirty = true; resetDecision(); renderForm(); }
+    if (add || remove) { left = {}; dirty = true; resetDecision(); renderForm(); }
+  });
+
+  /* 評分格：Enter 到下一格，Shift+Enter 回上一格；最後一格到「下一位委員」 */
+  $('#form').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing || e.target.dataset.score === undefined) return;
+    e.preventDefault();
+    const box = e.target.dataset.p.indexOf('scores.') === 0 ? e.target.closest('table') : $('#round2box');
+    const cells = Array.from(box.querySelectorAll('[data-score]')), to = cells[cells.indexOf(e.target) + (e.shiftKey ? -1 : 1)];
+    if (to) { to.focus(); to.select(); } else if (!e.shiftKey && box.matches('table') && !$('#next-member').hidden) $('#next-member').focus();
+  });
+  $('#form').addEventListener('focusout', e => {
+    if (e.target.dataset.score === undefined) return;
+    left[e.target.dataset.p] = true;
+    markScores();
   });
 
   function download(name, data, type) {
@@ -490,13 +527,16 @@
       dirty = false;
       member = 0;
       signs = {};
+      step = 1;
+      left = {}; // 已登打過的委員，漏填的格子直接標紅
+      cs.scores.forEach((row, mi) => { if (JSON.stringify(row || '').match(/\d/)) left['scores.' + mi] = true; });
       renderForm();
       go(1);
     }).catch(() => window.alert('這不是本工具的案件檔，或檔案內容不完整。'));
     e.target.value = '';
   });
   $('#blank').addEventListener('click', () => {
-    if (window.confirm('清空目前輸入的內容？')) { cs = blankCase(); dirty = false; member = 0; signs = {}; renderForm(); go(1); }
+    if (window.confirm('清空目前輸入的內容？')) { cs = blankCase(); dirty = false; member = 0; signs = {}; left = {}; renderForm(); go(1); }
   });
 
   renderForm();

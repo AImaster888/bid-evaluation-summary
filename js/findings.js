@@ -14,7 +14,8 @@
   };
 
   /* 只認得這些開頭的決議句；認不得的一律由程式補上完整決議 */
-  const DECIDED = /^(並|爰|故|遂|乃|仍|經|充分|逐一|討論後?|說明後?|認定|無明顯差異(情形)?|(本|評選)?委員會|(全體|出席)*委員|一致|同意|依採購評選委員會審議規則第6條第3項第1款(之)?規定)*決議維持原評選結果$/;
+  const DECIDED_BOTH = /(^|，)(並|爰|故|遂|乃|經|充分|逐一|討論後?|說明後?|(本|評選)?委員會|(全體|出席)*委員|一致|同意)*決議(認定)?(為|屬)?(?<found>有|無)明顯差異(情形|情事)?，?(但|惟|而)?仍?(予以)?維持原評選結果$/; // 認定與決議寫在同一句
+  const DECIDED = /^(並|爰|故|遂|乃|仍|經|充分|逐一|討論後?|說明後?|認定|無明顯差異(情形)?|(本|評選)?委員會|(全體|出席)*委員|一致|同意|依採購評選委員會審議規則第6條第3項第1款(之)?規定)*決議仍?維持原評選結果$/;
 
   /* 有情徵就寫明類型與情形；認定「無」者也要記載討論結果 */
   function differenceNote(cs, res) {
@@ -23,7 +24,8 @@
     const act = String(diff ? cs.differenceAction : 1);
     /* 討論情形的最後一句已明確寫「決議維持原評選結果」時，只補上條文，不重複決議文字 */
     const last = body.slice(0, -1).split(/[，；。\n]/).pop();
-    const decided = act === '1' && DECIDED.test(last);
+    const both = DECIDED_BOTH.exec(body.slice(0, -1).split(/[；。\n]/).pop());
+    const decided = act === '1' && (both ? both.groups.found === (diff ? '有' : '無') : DECIDED.test(last)); // 認定與選項相反時不算
     const rule = decided
       ? (body.indexOf('第6條第3項第1款') >= 0 ? '' : '依採購評選委員會審議規則第6條第3項第1款規定辦理。')
       : '依採購評選委員會審議規則' + ACTIONS[act] + '。';
@@ -78,11 +80,36 @@
     else if (cs.hasInitialDifference === 'yes' && !clean(cs.initialDifference)) out.push(prefix + '與初審意見有差異時，須填寫情形及處置');
   }
 
-  /* 阻擋產出的事項。kind：'summary' 總表、'minutes' 會議紀錄（條件較多） */
-  function blockers(cs, res, kind) {
+  /* 不必等分數算出就能檢查的事項；基本資料步驟的狀態也靠這裡 */
+  function basics(cs, kind) {
     const out = [];
     if (!clean(cs.agency)) out.push('未填機關名稱');
     if (!validDate(cs.date)) out.push('會議日期未填或不存在');
+    ['召集人', '副召集人', '主席'].forEach(t => {
+      if (cs.members.filter(m => m.title === t).length > 1) out.push((t === '主席' ? '代理主席' : t) + '只能有 1 人');
+    });
+    if (!cs.members.some(m => m.present && m.title !== '委員')) {
+      out.push('出席委員中沒有主持人（召集人、副召集人或代理主席）');
+    }
+    if (kind !== 'minutes') return out;
+    if (!/^[1-9]\d*$/.test(String(cs.meetingNo))) out.push('會議次別須為正整數');
+    if (!(cs.staff || []).some(n => clean(n))) out.push('未填列席工作小組成員');
+    if (!validTime(cs.startTime) || !validTime(cs.endTime)) out.push('未填開會或散會時間');
+    if (validTime(cs.startTime) && validTime(cs.endTime) &&
+        cs.endTime.padStart(5, '0') <= cs.startTime.padStart(5, '0')) out.push('散會時間須晚於開會時間');
+    if (!clean(cs.place)) out.push('未填會議地點');
+    if (!clean(cs.recorder)) out.push('未填紀錄人員');
+    if (cs.templateConfirmed !== true) {
+      out.push('尚未確認廠商資格審查合格、委員已確認知悉須知（紀錄固定文句）');
+    }
+    if (!answered(cs.hasDissent)) out.push('請選定委員有無不同意見');
+    else if (cs.hasDissent === 'yes' && !clean(cs.dissent)) out.push('有不同意見時，須填寫內容');
+    return out;
+  }
+
+  /* 阻擋產出的事項。kind：'summary' 總表、'minutes' 會議紀錄（條件較多） */
+  function blockers(cs, res, kind) {
+    const out = basics(cs, kind);
     noteBlockers(cs, res, '', out);
     if (res.tie && res.tie.round2 && res.tie.round2.res) noteBlockers(res.tie.round2.sub, res.tie.round2.res, '再行綜合評選：', out);
     if (res.tie && res.tie.rule === 1 && cs.tieMethod === '抽籤' && cs.drawLimitConfirmed !== true) {
@@ -106,32 +133,14 @@
       out.push('依招標文件所選同分處理方式，比較後仍相同者僅能抽籤決定');
     }
     if (kind !== 'minutes') return out;
-    if (!/^[1-9]\d*$/.test(String(cs.meetingNo))) out.push('會議次別須為正整數');
-    if (!(cs.staff || []).some(n => clean(n))) out.push('未填列席工作小組成員');
-    ['召集人', '副召集人', '主席'].forEach(t => {
-      if (cs.members.filter(m => m.title === t).length > 1) out.push((t === '主席' ? '代理主席' : t) + '只能有 1 人');
-    });
-    if (!validTime(cs.startTime) || !validTime(cs.endTime)) out.push('未填開會或散會時間');
-    if (validTime(cs.startTime) && validTime(cs.endTime) &&
-        cs.endTime.padStart(5, '0') <= cs.startTime.padStart(5, '0')) out.push('散會時間須晚於開會時間');
-    if (cs.templateConfirmed !== true) {
-      out.push('尚未確認廠商資格審查合格、委員已確認知悉須知（紀錄固定文句）');
-    }
     if (res.noQualified && cs.noAwardConfirmed !== true) out.push('尚未確認本案最有利標從缺並廢標');
-    if (!clean(cs.place)) out.push('未填會議地點');
-    if (!clean(cs.recorder)) out.push('未填紀錄人員');
-    if (!cs.members.some(m => m.present && m.title !== '委員')) {
-      out.push('出席委員中沒有主持人（召集人、副召集人或代理主席）');
-    }
-    if (!answered(cs.hasDissent)) out.push('請選定委員有無不同意見');
-    else if (cs.hasDissent === 'yes' && !clean(cs.dissent)) out.push('有不同意見時，須填寫內容');
     if (res.winner !== null && cs.majorityPassed !== true) {
       out.push('尚未確認出席委員過半數通過，不產出決議文字（未通過者請另行製作紀錄）');
     }
     return out;
   }
 
-  const api = { ACTIONS: ACTIONS, notes: notes, blockers: blockers };
+  const api = { ACTIONS: ACTIONS, notes: notes, basics: basics, blockers: blockers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Findings = api;
 })(this);

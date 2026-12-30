@@ -17,6 +17,9 @@ th{background:#f0f2f5}
 input,select,textarea{font:inherit;padding:4px 6px;border:1px solid #c5cbd3;border-radius:4px;width:100%}
 input[type=checkbox]{width:auto}
 input.num{text-align:right}
+input[aria-invalid]{border-color:#b3261e;background:#fdecea;color:#b3261e}
+.why{display:block;color:#b3261e;font-size:13px;line-height:1.3}
+.why.hint{color:#7a5000}
 td.act{width:70px;text-align:center}
 td.act button{padding:2px 10px;font-size:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
@@ -70,7 +73,7 @@ label.check{display:block;margin:8px 0}
 <body>
 <header>
   <h1>評選彙整工具（序位法）</h1>
-  <div class="sub">承辦人／工作小組使用。資料不上傳、不自動儲存。版本 v0.3.16（2026-12-30）</div>
+  <div class="sub">承辦人／工作小組使用。資料不上傳、不自動儲存。版本 v0.3.17（2026-12-30）</div>
   <div class="bad notice">
     <b>測試中，請勿直接用於正式評選。作者不保證結果正確，使用者須自行核對並自負責任。</b><br>
     匯出的檔案沒有加密，含委員姓名與分數，請依保密規定保管。

@@ -56,6 +56,15 @@
     })(cs, '');
   }
 
+  /* 一格分數的問題，沒有問題傳回空字串；畫面標示與輸出檢查共用 */
+  function scoreProblem(raw, max) {
+    if (isBlank(raw)) return '未填';
+    const s = String(raw).trim();
+    if (/^-/.test(s)) return '不可為負分';
+    if (!twoDecimals(s)) return '須為數字，小數最多 2 位';
+    return Number(s) > Number(max) ? '超過配分 ' + max + ' 分' : '';
+  }
+
   /* 檢查指定廠商（原始索引）的各項分數是否填妥 */
   function scoreErrors(cs, present, vendorIdx, table) {
     const errors = [];
@@ -65,7 +74,7 @@
           const raw = ((table[m] || [])[vi] || [])[ii];
           const where = (cs.members[m].name || '委員' + (m + 1)) + '／' + (cs.vendors[vi].name || '廠商' + (vi + 1)) + '／' + it.name;
           if (isBlank(raw)) errors.push('漏填分數：' + where);
-          else if (!/^\d+(\.\d{1,2})?$/.test(String(raw).trim()) || Number(raw) > Number(it.max)) {
+          else if (scoreProblem(raw, it.max)) {
             errors.push('分數須為 0～' + it.max + ' 的數字（小數最多 2 位）：' + where);
           }
         });
@@ -256,7 +265,7 @@
     return out;
   }
 
-  const api = { checkShape: checkShape, validate: validate, compute: compute, presentIndexes: presentIndexes };
+  const api = { checkShape: checkShape, scoreProblem: scoreProblem, validate: validate, compute: compute, presentIndexes: presentIndexes };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Calc = api;
 })(this);

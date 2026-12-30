@@ -433,4 +433,17 @@ test('紀錄：案名以「案）」結尾不補案字、須知一段寫完、�
   assert.ok(text().join('').includes('經委員會討論：委員說明理由'));
 });
 
+test('決議文字不重複；語意不明確時仍補完整決議', () => {
+  const cs = byTotals([[82, 90, 84], [79, 90, 84], [84, 90, 85], [83, 90, 82], [85, 90, 84]], 80);
+  const text = (note, diff) => { Object.assign(cs, { hasDifference: diff, differenceAction: diff === 'yes' ? '1' : '', differenceHandling: note });
+    return Findings.notes(cs, run(cs).res).differenceText; };
+  const times = t => t.split('維持原評選結果').length - 1;
+  ['決議認定為有明顯差異但維持原評選結果', '經委員說明，決議認定有明顯差異情形，惟仍維持原評選結果', '決議仍維持原評選結果'].forEach(n => {
+    const t = text(n, 'yes'); assert.ok(times(t) === 1 && t.includes('第6條第3項第1款'), t); });
+  const none = text('經討論，決議認定無明顯差異，維持原評選結果', 'no');
+  assert.ok(times(none) === 1 && none.split('無明顯差異').length === 2, none);
+  ['未決議認定為有明顯差異但維持原評選結果', '有委員建議決議維持原評選結果', '決議不維持原評選結果', '決議認定無明顯差異但維持原評選結果'].forEach(n =>
+    assert.ok(text(n, 'yes').endsWith('規定，決議維持原評選結果。'), text(n, 'yes')));
+});
+
 console.log('共 ' + count + ' 項全部通過');

@@ -27,7 +27,9 @@ button:disabled{background:#aab1bb;cursor:not-allowed}
 .bad{background:#fdecea;color:#b3261e;padding:8px 12px;border-radius:4px}
 .warn{background:#fdf3e0;color:#7a5000;padding:8px 12px;border-radius:4px}
 .ok{background:#e9f5ee;color:#1a6b3c;padding:8px 12px;border-radius:4px}
-.notice{margin-top:10px;font-size:15px}
+.notice{margin-top:10px;font-size:15px;border:1px solid #b3261e}
+.notice details{color:#1c1f23}
+.notice summary{color:#b3261e}
 .notice summary{cursor:pointer;font-weight:bold;margin-top:4px}
 .notice ul,.notice ol{margin:4px 0 8px;padding-left:24px}
 .steps{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
@@ -68,11 +70,19 @@ label.check{display:block;margin:8px 0}
 <body>
 <header>
   <h1>評選彙整工具（序位法）</h1>
-  <div class="sub">承辦人／工作小組使用。資料不上傳、不自動儲存。版本 v0.3.15（2026-12-30）</div>
-  <div class="warn notice">
-    <b>測試中，請勿直接用於正式評選。</b>產出內容須由承辦人逐項核對。匯出的檔案沒有加密，含委員姓名與分數，請依保密規定保管。
+  <div class="sub">承辦人／工作小組使用。資料不上傳、不自動儲存。版本 v0.3.16（2026-12-30）</div>
+  <div class="bad notice">
+    <b>測試中，請勿直接用於正式評選。作者不保證結果正確，使用者須自行核對並自負責任。</b><br>
+    匯出的檔案沒有加密，含委員姓名與分數，請依保密規定保管。
     <details>
-      <summary>資料安全與本機使用方法</summary>
+      <summary>免責條款、資料安全與本機使用方法</summary>
+      <b>免責條款</b>
+      <ul>
+        <li>本工具免費提供測試與參考，依現狀提供，作者不保證計算結果、文件內容與法規適用正確、完整或符合最新規定。</li>
+        <li>使用者須自行核對分數、序位、文字與簽名文件，並自行決定是否採用。正式結果以機關核定的文件為準。</li>
+        <li>因使用或無法使用本工具所生的錯誤、爭議、資料外洩或損失，由使用者自行負責，作者在法律允許範圍內不負賠償責任。</li>
+        <li>本工具不是主管機關或任何機關的官方工具，也不提供法律意見。</li>
+      </ul>
       <b>資料安全</b>
       <ul>
         <li>輸入的資料只在這台電腦的瀏覽器裡處理，不會傳到網站。關閉網頁就會消失，離開前請按「匯出案件檔」。</li>

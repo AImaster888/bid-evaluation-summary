@@ -4,6 +4,7 @@
 
   const node = typeof module !== 'undefined' && module.exports;
   const D = node ? require('./docx.js') : root.Docx;
+  const Calc = node ? require('./calc.js') : root.Calc;
   const F = node ? require('./findings.js') : root.Findings;
 
   /* 王測一 + 召集人 → 王召集人測一 */
@@ -90,6 +91,7 @@
 
     edit('經各委員', p => D.setText(p,
       '經各委員依據本採購案評分表評定參與評選廠商分數（序位），並將各委員評分結果填列於評選總表，' +
+      (cs.first ? '第一次評選：' + Calc.compute(cs.first).vendors.map(v => scoreLine(cs, v)).join('，') + '。經決議辦理複評，複評後：' : '') +
       res.vendors.map(v => scoreLine(cs, v))
         .join('，') + '。'));
 

@@ -185,6 +185,8 @@
     const afterTable = body.slice(body.indexOf(table) + table.length);
     D.paragraphs(before).forEach(p => {
       const t = D.text(p);
+      const phase = cs.first ? '，複評後' : cs.differenceAction === 'before' ? '，複評前' : '';
+      if (phase && t.indexOf('適用於序位法') >= 0) before = before.replace(p, () => D.replace(p, '適用於序位法', '適用於序位法' + phase));
       if (t.indexOf('（機關名稱）') >= 0) before = before.replace(p, () => D.setText(p, cs.agency || ''));
       else if (t.indexOf('採購案：') === 0) {
         before = before.replace(p, () => D.after(p, '採購案：', caseLine.slice(4))
@@ -219,7 +221,7 @@
     const out = Object.assign({}, template);
     /* 第 2 張起由標題段落直接換頁；另加分頁段落會在頁首多出一行空行，把簽名欄擠到下一頁 */
     out['word/document.xml'] = head + pages.map((p, i) => (i ? p.replace('<w:pPr>', '<w:pPr><w:pageBreakBefore/>') : p)).join('') + tail;
-    D.footerNote(out, cs.caseName + (roc ? '　' + roc.y + '年' + roc.m + '月' + roc.d + '日' : '') + '　評選總表');
+    D.footerNote(out, cs.caseName + (roc ? '　' + roc.y + '年' + roc.m + '月' + roc.d + '日' : '') + '　評選總表' + (cs.first ? '（複評後）' : cs.differenceAction === 'before' ? '（複評前）' : ''));
     return out;
   }
 

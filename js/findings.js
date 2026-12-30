@@ -2,6 +2,7 @@
 (function (root) {
   'use strict';
 
+  const Calc = typeof module !== 'undefined' && module.exports ? require('./calc.js') : root.Calc;
   const clean = s => String(s || '').trim().replace(/[。；]+$/, '');
 
   /* 明顯差異的處置（採購評選委員會審議規則第6條）；畫面選項與紀錄文字共用 */
@@ -17,6 +18,22 @@
   const DECIDED_BOTH = /(^|，)(並|爰|故|遂|乃|經|充分|逐一|討論後?|說明後?|(本|評選)?委員會|(全體|出席)*委員|一致|同意)*決議(認定)?(為|屬)?(?<found>有|無)明顯差異(情形|情事)?，?(但|惟|而)?仍?(予以)?維持原評選結果$/; // 認定與決議寫在同一句
   const DECIDED = /^(並|爰|故|遂|乃|仍|經|充分|逐一|討論後?|說明後?|認定|無明顯差異(情形)?|(本|評選)?委員會|(全體|出席)*委員|一致|同意|依採購評選委員會審議規則第6條第3項第1款(之)?規定)*決議仍?維持原評選結果$/;
 
+  const listed = signs => (signs.length ? '評選結果有下列情形：\n' + signs.join('；\n') + '。\n' : '');
+  const led = body => /^案?經(本|採購)?(評選)?委員會/.test(body); // 使用者已從「經委員會…」寫起
+
+  /* 第一次評選的差異情形與複評決議 */
+  function beforeNote(cs, signs, body) {
+    const decided = /^(並|爰|故|遂|乃|經|充分|逐一|討論後?|說明後?|(本|評選)?委員會|(全體|出席)*委員|一致|同意)*決議(由[^，不未]*)?辦理複評$/.test(body.slice(0, -1).split(/[，；。\n]/).pop());
+    const all = Calc.presentIndexes(cs).length === cs.reviewers.length;
+    return (signs.length ? listed(signs) + (led(body) ? '' : '經委員會討論：') : '辦理情形：') + body +
+      '依採購評選委員會審議規則第6條第2項規定，' + (decided ? '' : '決議') + '由' +
+      (all ? '全體出席委員' : '委員編號' + cs.reviewers.map(i => i + 1).join('、')) + '辦理複評。';
+  }
+
+  /* 第一次評選（複評前）的案件；會議資料沿用目前填寫的內容 */
+  const firstCase = cs => Object.assign({}, cs.first, { agency: cs.agency, caseName: cs.caseName, date: cs.date,
+    members: cs.members, vendors: cs.vendors, reviewers: cs.reviewers, first: null, hasDifference: 'yes', differenceAction: 'before' });
+
   /* 有情徵就寫明類型與情形；認定「無」者也要記載討論結果 */
   function differenceNote(cs, res) {
     const diff = cs.hasDifference === 'yes', signs = res.differences, body = clean(cs.differenceHandling) + '。';
@@ -30,10 +47,11 @@
       ? (body.indexOf('第6條第3項第1款') >= 0 ? '' : '依採購評選委員會審議規則第6條第3項第1款規定辦理。')
       : '依採購評選委員會審議規則' + ACTIONS[act] + '。';
     /* 選「無」而討論情形沒寫認定時補上；討論情形已寫到決議者，認定要放在決議之前 */
+    if (act === 'before') return beforeNote(cs, signs, body);
     const add = !diff && !/(^|[，；。\n])[^，；。\n不未難]*認定無明顯差異/.test(body);
     /* 使用者已從「經委員會…」寫起時，不重複加「經委員會討論」 */
-    const lead = (/^案?經(本|採購)?(評選)?委員會/.test(body) ? '' : '經委員會討論') + (add && decided ? '認定無明顯差異情形' : '');
-    return (signs.length ? '評選結果有下列情形：\n' + signs.join('；\n') + '。\n' + lead + (lead && '：') : '辦理情形：') +
+    const lead = (led(body) ? '' : '經委員會討論') + (add && decided ? '認定無明顯差異情形' : '');
+    return (signs.length ? listed(signs) + lead + (lead && '：') : '辦理情形：') +
       body + (add && !decided ? '認定無明顯差異情形，' : '') + rule;
   }
 
@@ -41,11 +59,18 @@
   function notes(cs, res) {
     const diff = cs.hasDifference === 'yes';
     const initial = cs.hasInitialDifference === 'yes';
+    let text = differenceNote(cs, res), full = (diff ? '有；' : text ? '無；' : '無。') + text;
+    if (cs.first) { // 辦過複評：先寫第一次的情形與決議，再寫複評後的結果
+      const f = firstCase(cs);
+      text = '第一次' + differenceNote(f, Calc.compute(f)).replace(/^辦理情形/, '評選辦理情形') +
+        '\n複評後不同委員評選結果有無明顯差異情形：' + full;
+      full = '有；' + text;
+    }
     return {
       discussed: cs.discussed ? '是。' : '',
-      hasDifference: diff,
-      differenceText: differenceNote(cs, res),
-      difference: (diff ? '有；' : differenceNote(cs, res) ? '無；' : '無。') + differenceNote(cs, res),
+      hasDifference: diff || !!cs.first,
+      differenceText: text,
+      difference: full,
       hasInitial: initial,
       initialText: initial ? clean(cs.initialDifference) : '',
       initial: initial ? '有；' + clean(cs.initialDifference) + '。' : '無。'
@@ -64,7 +89,8 @@
   /* 總表「其他記事」三項；第一輪與再行綜合評選各自檢查 */
   function noteBlockers(cs, res, prefix, out) {
     const signs = res.differences.length > 0, diff = cs.hasDifference === 'yes', act = String(cs.differenceAction || '');
-    const again = act === '0' || act === '3'; // 重新評分後的結果
+    const pending = diff && act === '0' && !prefix && cs.first === null; // 決議複評但還沒開始；舊版案件檔沒有 first，視為已複評
+    const again = !pending && (act === '0' || act === '3'); // 重新評分後的結果
     if (cs.discussed !== true) out.push(prefix + '尚未確認「委員已就各評選項目逐項討論後評分」');
     if (!answered(cs.hasDifference)) out.push(prefix + '請選定委員間有無明顯差異');
     else if ((diff || signs) && !clean(cs.differenceHandling)) {
@@ -75,9 +101,18 @@
     }
     if (diff && !act) out.push(prefix + '請選定明顯差異的處置方式');
     if (diff && (act === '2' || act === '4')) out.push(prefix + '所選明顯差異的處置方式須重計或無法評定，本工具不支援，請另行製作總表與紀錄');
-    if (diff && again && signs) out.push(prefix + '重新評分後仍有明顯差異情徵，處置方式須改選委員會最後的決議，並於討論情形寫明前次複評經過');
+    if (cs.first && diff && again) out.push('明顯差異的處置方式：已辦過複評，須選委員會對複評結果的最後決議');
+    else if (pending) out.push('處置方式選「辦理複評」：請按「封存這次結果，開始複評」後登打複評分數');
+    else if (diff && again && signs) out.push(prefix + '重新評分後仍有明顯差異情徵，處置方式須改選委員會最後的決議，並於討論情形寫明前次複評經過');
     if (!answered(cs.hasInitialDifference)) out.push(prefix + '請選定評選結果與初審意見有無差異');
     else if (cs.hasInitialDifference === 'yes' && !clean(cs.initialDifference)) out.push(prefix + '與初審意見有差異時，須填寫情形及處置');
+  }
+
+  /* 開始複評前，第一次評選還缺的事項 */
+  function reviewBlockers(cs, res) {
+    const out = [];
+    noteBlockers(Object.assign({}, cs, { differenceAction: 'before' }), res, '', out);
+    return out;
   }
 
   /* 不必等分數算出就能檢查的事項；基本資料步驟的狀態也靠這裡 */
@@ -110,6 +145,7 @@
   /* 阻擋產出的事項。kind：'summary' 總表、'minutes' 會議紀錄（條件較多） */
   function blockers(cs, res, kind) {
     const out = basics(cs, kind);
+    if (cs.first && !clean(cs.first.differenceHandling)) out.push('第一次評選：須填寫委員會決議複評的討論情形');
     noteBlockers(cs, res, '', out);
     if (res.tie && res.tie.round2 && res.tie.round2.res) noteBlockers(res.tie.round2.sub, res.tie.round2.res, '再行綜合評選：', out);
     if (res.tie && res.tie.rule === 1 && cs.tieMethod === '抽籤' && cs.drawLimitConfirmed !== true) {
@@ -140,7 +176,7 @@
     return out;
   }
 
-  const api = { ACTIONS: ACTIONS, notes: notes, basics: basics, blockers: blockers };
+  const api = { ACTIONS: ACTIONS, notes: notes, basics: basics, blockers: blockers, reviewBlockers: reviewBlockers, firstCase: firstCase };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Findings = api;
 })(this);

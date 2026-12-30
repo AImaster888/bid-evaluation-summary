@@ -21,6 +21,12 @@
     if (!Array.isArray(cs.scores)) bad.push('scores');
     if (cs.staff !== undefined && !Array.isArray(cs.staff)) bad.push('staff');
     if (cs.round2 !== undefined && !Array.isArray(cs.round2)) bad.push('round2');
+    /* 複評：first 是封存的第一次評選，委員、廠商、項目須與目前相同 */
+    if (!bad.length && cs.first != null) {
+      const f = cs.first, same = k => Array.isArray(f[k]) && f[k].length === cs[k].length;
+      if (!isObj(f) || f.first || checkShape(f).length || !['members', 'vendors', 'items'].every(same)) bad.push('第一次評選');
+      if (!Array.isArray(cs.reviewers) || !cs.reviewers.length || !cs.reviewers.every(i => cs.members[i] && cs.members[i].present)) bad.push('複評委員');
+    }
     return bad.length ? ['案件檔結構不正確：' + bad.join('、')] : [];
   }
 
@@ -125,6 +131,12 @@
     }
 
     errors.push.apply(errors, scoreErrors(cs, present, cs.vendors.map((v, i) => i), cs.scores));
+    if (cs.first) {
+      validate(Object.assign({}, cs.first, { differenceAction: '' })).forEach(e => errors.push('第一次評選資料有誤：' + e));
+      const num = (c, m) => JSON.stringify(cs.vendors.map((v, vi) => cs.items.map((it, ii) => Number(((c.scores[m] || [])[vi] || [])[ii]))));
+      present.filter(m => cs.reviewers.indexOf(m) < 0 && num(cs, m) !== num(cs.first, m))
+        .forEach(m => errors.push('未參加複評的委員分數與第一次不同：' + cs.members[m].name));
+    }
     return errors;
   }
 
@@ -222,7 +234,7 @@
     const sub = Object.assign({}, cs, {
       vendors: idx.map(i => cs.vendors[i]),
       scores: cs.members.map((m, mi) => idx.map(vi => (table[mi] || [])[vi])),
-      tieRule: 1, tieMethod: '', tieWinner: chosen < 0 ? '' : chosen, round2: [],
+      first: null, tieRule: 1, tieMethod: '', tieWinner: chosen < 0 ? '' : chosen, round2: [],
       /* 第二輪的記事另行認定，不沿用第一輪 */
       discussed: cs.discussed2, hasDifference: cs.hasDifference2, differenceHandling: cs.differenceHandling2,
       differenceAction: cs.differenceAction2,

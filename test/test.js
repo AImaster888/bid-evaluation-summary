@@ -446,4 +446,45 @@ test('決議文字不重複；語意不明確時仍補完整決議', () => {
     assert.ok(text(n, 'yes').endsWith('規定，決議維持原評選結果。'), text(n, 'yes')));
 });
 
+test('複評：保留第一次結果，兩份文件寫明兩次經過', () => {
+  const cs = byTotals([[82, 90, 84], [82, 90, 84], [61, 90, 85], [83, 90, 82], [85, 90, 84]], 70);
+  Object.assign(cs, { hasDifference: 'yes', differenceAction: '0', differenceHandling: '委員3說明評分理由', discussed: true, hasInitialDifference: 'no', first: null });
+  assert.deepStrictEqual(Findings.reviewBlockers(cs, run(cs).res), []);
+  assert.ok(Findings.blockers(cs, run(cs).res, 'summary').some(e => e.includes('開始複評'))); // 還沒複評不能輸出
+  const none = Object.assign(byTotals([[90, 80], [90, 80], [90, 80], [90, 80], [90, 80]], 70), { hasDifference: 'yes', differenceAction: '0',
+    differenceHandling: '其他類型：甲廠', discussed: true, hasInitialDifference: 'no', first: null });
+  assert.ok(Findings.blockers(none, run(none).res, 'summary').some(e => e.includes('開始複評'))); // 沒有情徵也要真的複評
+  delete none.first; // 舊版案件檔已改成複評後分數
+  assert.deepStrictEqual(Findings.blockers(none, run(none).res, 'summary'), []);
+  const first = JSON.parse(JSON.stringify(cs));
+  Object.assign(cs, { first: first, reviewers: [2], hasDifference: 'no', differenceAction: '', differenceHandling: '' });
+  cs.scores[2] = [[75], [90], [85]];
+  const out = b => Docx.paragraphs(xmlOf(b)).map(Docx.text).join('\n');
+  assert.deepStrictEqual(run(cs).errors, []);
+  assert.deepStrictEqual(Findings.blockers(cs, run(cs).res, 'summary'), []);
+  const sum = out(Summary.build(T.summary, cs, run(cs).res)), min = out(Minutes.build(T.minutes, cs, run(cs).res));
+  [sum, min].forEach(t => {
+    assert.ok(t.includes('第一次評選結果有下列情形') && t.includes('委員編號3（61分）') && t.includes('委員3說明評分理由'), t);
+    assert.ok(t.includes('第6條第2項規定，決議由委員編號3辦理複評。') && t.includes('複評後不同委員評選結果有無明顯差異情形：無。'), t);
+  });
+  assert.ok(sum.includes('適用於序位法，複評後') && min.includes('■有；依採購'));
+  assert.ok(min.includes('第一次評選：甲廠總評分為393') && min.includes('複評後：甲廠總評分為407'));
+  const f = Findings.firstCase(cs), old = out(Summary.build(T.summary, f, Calc.compute(f)));
+  assert.ok(old.includes('適用於序位法，複評前') && old.includes('393／78.60') && !old.includes('407'));
+  /* 複評後仍有差異：寫第二次情形與最後決議，不可再選複評 */
+  cs.scores[2] = [[65], [90], [85]];
+  Object.assign(cs, { hasDifference: 'yes', differenceAction: '1', differenceHandling: '維持其專業判斷' });
+  const text = Findings.notes(cs, run(cs).res).difference;
+  assert.ok(text.includes('（61分）') && text.includes('（65分）') && text.includes('第6條第3項第1款'), text);
+  cs.differenceAction = '0';
+  assert.ok(Findings.blockers(cs, run(cs).res, 'summary').some(e => e.includes('已辦過複評')));
+  /* 檔案被改過就擋下 */
+  cs.scores[0] = [[99], [90], [84]];
+  assert.ok(run(cs).errors.some(e => e.includes('未參加複評')));
+  cs.scores[0] = first.scores[0];
+  cs.first = Object.assign({}, first, { vendors: first.vendors.slice(1) });
+  assert.ok(Calc.checkShape(cs).length);
+  assert.ok(Calc.checkShape(Object.assign({}, cs, { first: first, reviewers: [9] })).length);
+});
+
 console.log('共 ' + count + ' 項全部通過');

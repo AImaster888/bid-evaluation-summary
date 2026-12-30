@@ -87,7 +87,7 @@ with sync_playwright() as pw:
     go(2); F('scores.2.0.0').evaluate("e=>{e.value='71';e.dispatchEvent(new Event('input',{bubbles:true}))}"); v = lambda k: F(k).input_value()
     ok('情徵消失後，有無與處置須重選，討論文字保留', (v('hasDifference'), v('differenceAction')) == ('', '') and v('differenceHandling') == w7['differenceHandling'], states())
     go(3); F('hasDifference').select_option('yes'); F('differenceAction').select_option('0'); F('majorityPassed').check(); ok('複評未寫類型即擋下', '第幾類型' in pg.locator('#todo').inner_text())
-    F('differenceHandling').fill('原評選結果甲廠有第2類型差異，委員編號3評61分；該委員已複評'); go(4); ok('寫明類型後可輸出，並註明複評', states()[3] == '可以輸出' and '決議辦理複評' in pg.locator('#sheets').inner_text(), states())
+    F('differenceHandling').fill('原評選結果甲廠有第2類型差異，委員編號3評61分；該委員已複評'); go(4); ok('寫明類型但未開始複評，仍不能輸出', '開始複評' in pg.locator('#todo').inner_text() and not pg.is_enabled('#dl-summary'), states())
     print('--- 預覽、PDF 與 Word 內容比對')
     for name, cs in [('自填', mine)] + list(sc.items()):
         load(cs); go(4)

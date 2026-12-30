@@ -15,7 +15,8 @@
     scores: [], qa: '', discussed: false, hasDifference: '', differenceHandling: '', differenceAction: '',
     hasInitialDifference: '', initialDifference: '', hasDissent: '', dissent: '', tieMethod: '', majorityPassed: false,
     templateConfirmed: false, noAwardConfirmed: false, round2: [],
-    drawLimitConfirmed: false, discussed2: false, hasDifference2: '', differenceHandling2: '', differenceAction2: '', hasInitialDifference2: '', initialDifference2: ''
+    drawLimitConfirmed: false, discussed2: false, hasDifference2: '', differenceHandling2: '', differenceAction2: '', hasInitialDifference2: '', initialDifference2: '',
+    first: null, reviewers: [] // 辦理複評時封存的第一次評選，以及參加複評的委員
   });
   let cs = blankCase();
   let step = 1, member = 0, kind = 'summary'; // 目前步驟、登打中的委員、預覽中的文件
@@ -44,10 +45,12 @@
   const differenceFields = (s, prefix) => '<div id="signs' + s + '"></div>' +
     field(prefix + '不同委員評選結果有無明顯差異（由委員會討論後認定；辦過複評者選「有」）', select('hasDifference' + s, cs['hasDifference' + s], yesNo)) +
     field(prefix + '委員會討論情形（有情徵或選「有」時必填；沒有列出情徵者，須寫明第幾類型、廠商及情形）', area('differenceHandling' + s, cs['differenceHandling' + s])) +
-    field(prefix + '明顯差異的處置方式（審議規則第6條，選「有」時必填）', select('differenceAction' + s, cs['differenceAction' + s], actions));
+    field(prefix + '明顯差異的處置方式（審議規則第6條，選「有」時必填）', select('differenceAction' + s, cs['differenceAction' + s], s ? actions : cs.first ? actions.filter(a => a[0] !== '0' && a[0] !== '3') :
+      actions.map(a => (a[0] === '0' && cs.first === null ? ['0', '辦理複評（第2項）'] : a)))) +
+    (s ? '' : '<div id="review"></div>');
 
   function renderForm() {
-    let h = '<h2>案件與會議</h2><div class="grid">' +
+    let h = (cs.first ? '<div class="warn">已辦理複評，委員姓名與出席、廠商名稱、評選項目、及格分數及同分規則已鎖定，與第一次評選一致。</div>' : '') + '<h2>案件與會議</h2><div class="grid">' +
       field('機關名稱', input('agency', cs.agency)) +
       field('採購案名', input('caseName', cs.caseName)) +
       field('第幾次會議', input('meetingNo', cs.meetingNo, 'number')) +
@@ -82,7 +85,7 @@
 
     $('#part1').innerHTML = h;
 
-    h = '<h2>各委員評分（依簽名的評分表登打）</h2><div class="bar tabs">' + cs.members.map((m, mi) =>
+    h = firstPanel() + '<h2>' + (cs.first ? '複評評分' : '各委員評分') + '（依簽名的評分表登打）</h2><div class="bar tabs">' + cs.members.map((m, mi) =>
       '<button data-member-tab="' + mi + '">' + (mi + 1) + ' ' + label('members.' + mi + '.name', m.name) + '<span></span></button>').join('') + '</div>' + cs.members.map((m, mi) =>
       '<table data-member="' + mi + '"' + (m.present ? '' : ' hidden') + '><tr><th>委員 ' + (mi + 1) + '　' + label('members.' + mi + '.name', m.name) + '</th>' +
       cs.vendors.map((v, vi) => '<th>' + label('vendors.' + vi + '.name', v.name) + '</th>').join('') + '</tr>' +
@@ -90,14 +93,15 @@
         cs.vendors.map((v, vi) => '<td>' + scoreInput('scores.' + mi + '.' + vi + '.' + ii,
           ((cs.scores[mi] || [])[vi] || [])[ii]) + '</td>').join('') + '</tr>').join('') +
       '<tr class="sum"><td>總分（序位）</td>' + cs.vendors.map((v, vi) => '<td data-sum="' + mi + '.' + vi + '"></td>').join('') + '</tr>' +
-      '</table>').join('') + '<div class="bar"><button id="next-member">下一位委員</button></div>';
+      '</table>').join('') + '<div class="bar"><button id="keep-first" class="minor">這位委員未填的格子沿用第一次分數</button><button id="next-member">下一位委員</button></div>';
     $('#part2').innerHTML = h;
     $('#part2tie').innerHTML = '<div id="tiebox"></div><div id="round2box"></div><div id="drawbox"></div>';
 
     h = '<h2>會議紀錄內容</h2>' +
       field('廠商詢答事項', area('qa', cs.qa)) +
       check('discussed', cs.discussed, '委員已就各評選項目、廠商資料及初審意見逐項討論後評分') +
-      differenceFields('', '') +
+      (cs.first ? field('第一次評選：委員會討論情形（決議複評的理由）', area('first.differenceHandling', cs.first.differenceHandling)) : '') +
+      differenceFields('', cs.first ? '複評後：' : '') +
       field('評選結果與工作小組初審意見有無差異', select('hasInitialDifference', cs.hasInitialDifference, yesNo)) +
       field('與初審意見的差異及處置（選「有」時必填）', area('initialDifference', cs.initialDifference)) +
       field('委員有無不同意見', select('hasDissent', cs.hasDissent, yesNo)) +
@@ -106,6 +110,85 @@
       check('noAwardConfirmed', cs.noAwardConfirmed, '全部廠商未達及格分數時：本案已確認最有利標從缺並廢標') +
       check('templateConfirmed', cs.templateConfirmed, '廠商資格及評選項目以外資料已審查合格，委員已確認知悉須知且無應辭職或解聘情形');
     $('#part3').innerHTML = h;
+    if (cs.first) {
+      document.querySelectorAll('#part1 [data-p]').forEach(e => { if (LOCKED.test(e.dataset.p)) e.disabled = true; });
+      document.querySelectorAll('#part1 [data-add], #part1 [data-remove]').forEach(e => { e.disabled = true; });
+      document.querySelectorAll('#part2 [data-score]').forEach(e => { e.disabled = cs.reviewers.indexOf(Number(e.dataset.p.split('.')[1])) < 0; });
+    }
+    renderResult();
+  }
+
+  /* ---------- 複評 ---------- */
+  const LOCKED = /^(members\.\d+\.(name|type|present)|vendors\.\d+\.name|items\..*|threshold|tieRule)$/;
+  const rankTable = res => '<table><tr><th>廠商</th><th>總評分</th><th>平均</th><th>序位和</th><th>是否及格</th><th>名次</th></tr>' +
+    res.vendors.map(v => '<tr><td>' + esc(v.name) + '</td><td>' + v.total + '</td><td>' + v.averageText +
+      '</td><td>' + v.rankSum + '</td><td>' + (v.qualified ? '及格' : '未達 ' + esc(cs.threshold) + ' 分') +
+      '</td><td>' + (v.place || '－') + '</td></tr>').join('') + '</table>';
+
+  /* 封存的第一次結果，只供查看 */
+  function firstPanel() {
+    if (!cs.first) return '';
+    const res = Calc.compute(cs.first);
+    return '<details class="first"><summary>第一次評選結果（已封存，不能修改）</summary>' + rankTable(res) +
+      (res.differences.length ? '<div class="warn">' + res.differences.map(esc).join('<br>') + '</div>' : '') +
+      '<div class="bar"><button id="cancel-review" class="minor">取消複評，回到第一次評選</button></div></details>' +
+      '<div class="sub">由委員編號 ' + cs.reviewers.map(i => i + 1).join('、') + ' 辦理複評，格子下方列出第一次分數；其他委員沿用第一次分數，不能修改。</div>';
+  }
+
+  /* 處置方式選「辦理複評」時，選定委員並封存第一次結果 */
+  function renderReview(res) {
+    const on = res && cs.first === null && cs.hasDifference === 'yes' && cs.differenceAction === '0';
+    fill('#review', on ? res.present.map(m => m + cs.members[m].name).join('|') : '', () =>
+      '<div class="warn"><b>辦理複評</b>：勾選要重新評分的委員（有明顯差異情形者），其他委員沿用這次分數。這次的分數、序位與情徵會完整保留。' +
+      res.present.map(m => '<label class="check"><input type="checkbox" data-reviewer="' + m + '"> ' + (m + 1) + ' ' + esc(cs.members[m].name) + '</label>').join('') +
+      '<button id="start-review">封存這次結果，開始複評</button></div>');
+  }
+
+  /* 複評後須重新認定的欄位 */
+  const DECISION = () => ({ discussed: false, hasDifference: '', differenceHandling: '', differenceAction: '', hasInitialDifference: '', initialDifference: '',
+    tieMethod: '', tieWinner: '', drawLimitConfirmed: false, majorityPassed: false, noAwardConfirmed: false, round2: [], discussed2: false,
+    hasDifference2: '', differenceHandling2: '', differenceAction2: '', hasInitialDifference2: '', initialDifference2: '' });
+  const copyOf = x => JSON.parse(JSON.stringify(x));
+
+  function startReview() {
+    const picked = Array.from(document.querySelectorAll('[data-reviewer]:checked')).map(e => Number(e.dataset.reviewer));
+    const miss = Findings.reviewBlockers(cs, Calc.compute(cs)).concat(picked.length ? [] : ['請勾選要辦理複評的委員']);
+    if (miss.length) { window.alert('開始複評前，請先完成：\n' + miss.join('\n')); return; }
+    if (!window.confirm('封存這次評選結果，由委員編號 ' + picked.map(i => i + 1).join('、') + ' 重新評分？')) return;
+    const first = copyOf(cs);
+    delete first.first;
+    delete first.reviewers;
+    Object.assign(cs, DECISION(), { first: first, reviewers: picked });
+    picked.forEach(m => { cs.scores[m] = []; });
+    reviewChanged(picked[0]);
+  }
+  function cancelReview() {
+    if (!window.confirm('取消複評會捨棄目前登打的複評分數，回到第一次評選的內容。要保留請先匯出案件檔。\n確定取消複評？')) return;
+    const f = copyOf(cs.first);
+    Object.keys(DECISION()).forEach(k => { cs[k] = f[k]; });
+    Object.assign(cs, { scores: f.scores, first: null, reviewers: [] });
+    reviewChanged(0);
+  }
+  function reviewChanged(m) {
+    dirty = true;
+    signs = {};
+    left = {};
+    round2Stale = false;
+    member = m;
+    step = 1; // 由 go(2) 換頁，避免把空白格先標紅
+    renderForm();
+    left = {};
+    go(2);
+  }
+  function keepFirst() {
+    cs.vendors.forEach((v, vi) => cs.items.forEach((it, ii) => {
+      const e = $('[data-p="scores.' + member + '.' + vi + '.' + ii + '"]');
+      if (e.value !== '' || e.validity.badInput) return;
+      e.value = cs.first.scores[member][vi][ii];
+      setPath(e.dataset.p, e.value);
+    }));
+    dirty = true;
+    resetDecision();
     renderResult();
   }
 
@@ -128,6 +211,7 @@
     [/請選定委員有無不同意見/, 'hasDissent'], [/有不同意見時/, 'dissent'], [/過半數通過/, 'majorityPassed']];
 
   function pathOf(e) {
+    if (e.indexOf('第一次評選：') === 0) return 'first.differenceHandling';
     const second = e.indexOf('再行綜合評選') === 0;
     if (/漏填分數|分數須為/.test(e)) {
       let best = '', path = '';
@@ -146,7 +230,7 @@
     return (FIELDS.find(f => f[0].test(e)) || [])[1] || '';
   }
   const stepOf = path => /^(scores|round2|tieMethod|tieWinner|draw)|2$/.test(path) ? 2
-    : /^(discussed|has|diff|initial|dissent|majority|template|noAward)/.test(path) ? 3 : 1;
+    : /^(first|discussed|has|diff|initial|dissent|majority|template|noAward)/.test(path) ? 3 : 1;
 
   /* 步驟列的狀態，以及尚缺項目清單（第 4 步列全部，其餘只列該步驟） */
   function renderSteps(summary, minutes) {
@@ -177,7 +261,8 @@
       if (show) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid');
       const note = e.nextElementSibling;
       note.className = show ? 'why' : 'why hint';
-      note.textContent = show ? why : !why && Number(e.value) === 0 ? '0 分，請確認' : '';
+      const old = cs.first && k[0] === 'scores' && !e.disabled ? '第一次：' + cs.first.scores[k[1]][k[2]][k[3]] : '';
+      note.textContent = [show ? why : !why && Number(e.value) === 0 ? '0 分，請確認' : '', old].filter(Boolean).join('；');
     });
   }
 
@@ -201,21 +286,34 @@
       table.classList.toggle('off', mi !== member);
       tab.hidden = !m.present;
       tab.className = mi === member ? 'on' : '';
-      tab.lastElementChild.textContent = full ? ' ✓' : '';
+      tab.lastElementChild.textContent = (full ? ' ✓' : '') + (cs.first && cs.reviewers.indexOf(mi) >= 0 ? '（複評）' : '');
     });
+    $('#keep-first').hidden = !cs.first || cs.reviewers.indexOf(member) < 0;
     $('#next-member').hidden = present.indexOf(member) === present.length - 1;
+  }
+
+  const NAMES = { summary: '評選總表', minutes: '評選會議紀錄', first: '評選總表（複評前）' };
+  /* 第一次評選的總表：分數已封存，只檢查會議資料與決議複評的理由 */
+  function firstState() {
+    const f = Findings.firstCase(cs);
+    const errors = Findings.basics(cs, 'summary').concat(String(cs.first.differenceHandling).trim() ? [] : ['第一次評選：須填寫委員會決議複評的討論情形']);
+    return { cs: f, errors: errors, res: Calc.compute(f) };
   }
 
   /* 第 4 步：預覽內容與輸出按鈕 */
   function renderPreview(summary, minutes) {
-    const s = kind === 'summary' ? summary : minutes;
+    $('[data-kind="first"]').hidden = !cs.first;
+    if (kind === 'first' && !cs.first) kind = 'summary';
+    const s = kind === 'first' ? firstState() : kind === 'summary' ? summary : minutes;
+    $('#dl-first').hidden = kind !== 'first';
+    $('#dl-first').disabled = s.errors.length > 0;
     document.querySelectorAll('[data-kind]').forEach(b => { b.className = b.dataset.kind === kind ? 'on' : ''; });
     $('#dl-summary').hidden = kind !== 'summary';
     $('#dl-minutes').hidden = kind !== 'minutes';
     $('#pdf').disabled = s.errors.length > 0;
     if (step !== 4) return;
-    const view = s.errors.length ? null : Preview.render((kind === 'summary' ? Summary : Minutes).parts(TEMPLATES[kind], cs, s.res));
-    $('#sheets').innerHTML = view ? view.html : '<p>補齊下列項目後，這裡會顯示' + (kind === 'summary' ? '評選總表' : '會議紀錄') + '的預覽。</p>';
+    const view = s.errors.length ? null : Preview.render(kind === 'minutes' ? Minutes.parts(TEMPLATES.minutes, cs, s.res) : Summary.parts(TEMPLATES.summary, s.cs || cs, s.res));
+    $('#sheets').innerHTML = view ? view.html : '<p>補齊下列項目後，這裡會顯示' + NAMES[kind] + '的預覽。</p>';
     pageStyle.textContent = view ? view.page : '';
   }
   const pageStyle = document.head.appendChild(document.createElement('style'));
@@ -261,7 +359,7 @@
   }
 
   const signsHtml = res => res.differences.length
-    ? '<div class="warn">有明顯差異情徵，會寫入總表與會議紀錄，請提委員會討論：<br>' + res.differences.map(esc).join('<br>') + '<br>如決議辦理複評，請先把上列情形抄入「委員會討論情形」再改分數，以免紀錄遺漏。</div>'
+    ? '<div class="warn">有明顯差異情徵，會寫入總表與會議紀錄，請提委員會討論：<br>' + res.differences.map(esc).join('<br>') + '' + (cs.first ? '' : '<br>如決議辦理複評，請不要直接改分數：到第 3 步填寫討論情形，處置方式選「辦理複評」，這次的分數會保留。') + '</div>'
     : '<div class="ok">系統未偵測到明顯差異情徵（仍須由委員會認定）。</div>';
 
   /* 情徵隨分數改變時，原先的有無認定與處置不再適用，須重新選定 */
@@ -327,10 +425,7 @@
     const summary = state('summary'), minutes = state('minutes'), res = summary.res;
     let h = res ? '' : '<div class="sub">基本資料與分數填妥後顯示。</div>';
     if (res) {
-      h += '<table><tr><th>廠商</th><th>總評分</th><th>平均</th><th>序位和</th><th>是否及格</th><th>名次</th></tr>' +
-        res.vendors.map(v => '<tr><td>' + esc(v.name) + '</td><td>' + v.total + '</td><td>' + v.averageText +
-          '</td><td>' + v.rankSum + '</td><td>' + (v.qualified ? '及格' : '未達 ' + esc(cs.threshold) + ' 分') +
-          '</td><td>' + (v.place || '－') + '</td></tr>').join('') + '</table>';
+      h += rankTable(res);
       h += signsHtml(res);
       if (res.noQualified) h += '<div class="warn">沒有廠商達及格分數，最有利標從缺並廢標。</div>';
       h += outcome(res);
@@ -345,6 +440,7 @@
     renderTie(res);
     const second = res && res.tie && res.tie.round2 && res.tie.round2.res;
     [['#signs', res], ['#signs2', second]].forEach(([s, r]) => { if ($(s)) $(s).innerHTML = r ? signsHtml(r) : ''; });
+    renderReview(res);
     renderScores();
     renderSteps(summary, minutes);
     renderPreview(summary, minutes);
@@ -446,8 +542,12 @@
       leave();
       member = present[present.indexOf(member) + 1];
       renderScores();
-      $('[data-member="' + member + '"] input').focus();
+      const cell = $('[data-member="' + member + '"] input:not(:disabled)');
+      if (cell) cell.focus();
     }
+    if (e.target.id === 'start-review') startReview();
+    if (e.target.id === 'cancel-review') cancelReview();
+    if (e.target.id === 'keep-first') keepFirst();
     if (e.target.dataset.kind) { kind = e.target.dataset.kind; renderResult(); }
     const add = e.target.dataset.add, remove = e.target.dataset.remove;
     if (add) cs[add].push(add === 'members' ? blankMember() : add === 'vendors' ? { name: '', price: '' } : { name: '', max: '' });
@@ -466,7 +566,7 @@
     if (e.key !== 'Enter' || e.isComposing || e.target.dataset.score === undefined) return;
     e.preventDefault();
     const box = e.target.dataset.p.indexOf('scores.') === 0 ? e.target.closest('table') : $('#round2box');
-    const cells = Array.from(box.querySelectorAll('[data-score]')), to = cells[cells.indexOf(e.target) + (e.shiftKey ? -1 : 1)];
+    const cells = Array.from(box.querySelectorAll('[data-score]:not(:disabled)')), to = cells[cells.indexOf(e.target) + (e.shiftKey ? -1 : 1)];
     if (to) { to.focus(); to.select(); } else if (!e.shiftKey && box.matches('table') && !$('#next-member').hidden) $('#next-member').focus();
   });
   $('#form').addEventListener('focusout', e => {
@@ -489,7 +589,11 @@
 
   $('#dl-summary').addEventListener('click', () => {
     const s = state('summary');
-    if (!s.errors.length) download(fileName('評選總表', 'docx'), Summary.build(TEMPLATES.summary, cs, s.res), DOCX);
+    if (!s.errors.length) download(fileName(cs.first ? '評選總表（複評後）' : '評選總表', 'docx'), Summary.build(TEMPLATES.summary, cs, s.res), DOCX);
+  });
+  $('#dl-first').addEventListener('click', () => {
+    const s = firstState();
+    if (!s.errors.length) download(fileName(NAMES.first, 'docx'), Summary.build(TEMPLATES.summary, s.cs, s.res), DOCX);
   });
   $('#dl-minutes').addEventListener('click', () => {
     const s = state('minutes');
@@ -498,7 +602,7 @@
   /* 用瀏覽器列印預覽內容；文件標題會成為 PDF 的預設檔名 */
   $('#pdf').addEventListener('click', () => {
     const title = document.title;
-    document.title = fileName(kind === 'summary' ? '評選總表' : '評選會議紀錄', 'pdf').replace(/\.pdf$/, '');
+    document.title = fileName(kind === 'summary' && cs.first ? '評選總表（複評後）' : NAMES[kind], 'pdf').replace(/\.pdf$/, '');
     window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
     window.print();
   });
@@ -522,6 +626,7 @@
       if (!Array.isArray(data.members) || !Array.isArray(data.vendors) || !Array.isArray(data.items)) throw new Error();
       const next = Object.assign(blankCase(), data);
       if (Calc.checkShape(next).length) throw new Error();
+      if (!('first' in data) && data.differenceAction === '0') delete next.first; // 舊版案件檔：分數已是複評後結果
       cs = next;
       round2Stale = cs.tieMethod !== '再綜合評選';
       dirty = false;

@@ -17,6 +17,16 @@
   const joinNames = list => list.length < 2 ? list.join('') :
     list.slice(0, -1).join('、') + '及' + list[list.length - 1];
 
+  /* 主持人與紀錄人員同一行：紀錄人員姓名較長時定位點左移，仍放不下才另起一行（14 點字，版面寬 9070 twips） */
+  function chairLine(p, host, recorder) {
+    const width = s => Array.from(s).reduce((n, c) => n + (c.charCodeAt(0) < 256 ? 140 : 280), 0);
+    const pos = Math.min(7190, 9070 - width('紀錄：' + recorder));
+    const q = D.replace(D.replace(p, '○召集人○○', host), '○○○', recorder);
+    if (width('參、主持人：' + host) + 280 <= pos) return q.replace('w:pos="7190"', 'w:pos="' + pos + '"');
+    const own = D.setText(q, '參、主持人：' + host).replace('<w:tab/>', '');
+    return own + D.paragraphLike(own, '　　紀錄：' + recorder);
+  }
+
   const topItems = cs => {
     const top = Math.max.apply(null, cs.items.map(it => Number(it.max)));
     return cs.items.filter(it => Number(it.max) === top).map(it => it.name);
@@ -66,6 +76,11 @@
     const chair = ['召集人', '副召集人', '主席'].map(t => present.find(m => m.title === t)).find(Boolean);
     const experts = cs.members.filter(m => m.type === '外聘').length;
 
+    /* 標題與下一段排在同一頁；「□無」也接著「□有」，選「有」時內容才不會和標題分開 */
+    ['拾壹', '拾貳', '拾叁', '拾肆', '不同委員之評選結果', '評選委員會或個別委員', '決議：']
+      .forEach(s => edit(s, p => D.keepNext(p).replace('<w:keepNext/>', '<w:keepNext/><w:keepLines/>')));
+    [0, 1].forEach(n => edit('□無', D.keepNext, n));
+
     edit('「○○」', p => {
       const q = D.replace(p, '第2次', '第' + (cs.meetingNo || 2) + '次'); // 先改次別，案名可能也含「第2次」
       const named = /案[）)]?$/.test(cs.caseName); // 案名已有「案」字就不再補
@@ -74,7 +89,7 @@
     edit('壹、', p => D.after(p, '會議時間：', roc
       ? roc.y + '年' + roc.m + '月' + roc.d + '日（星期' + roc.week + '）' + D.clock(cs.startTime) : ''));
     edit('貳、', p => D.after(p, '會議地點：', cs.place || ''));
-    edit('參、', p => D.replace(D.replace(p, '○召集人○○', chair ? titled(chair) + (chair.title === '主席' ? '（代理主席）' : '') : ''), '○○○', cs.recorder || ''));
+    edit('參、', p => chairLine(p, chair ? titled(chair) + (chair.title === '主席' ? '（代理主席）' : '') : '', cs.recorder || ''));
     edit('肆、', p => {
       let q = D.replace(p, '專家學者委員○人', '專家學者委員' + experts + '人');
       q = D.replace(q, '專家學者以外委員○人', '專家學者以外委員' + (cs.members.length - experts) + '人');

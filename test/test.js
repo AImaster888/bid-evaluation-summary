@@ -487,4 +487,17 @@ test('複評：保留第一次結果，兩份文件寫明兩次經過', () => {
   assert.ok(Calc.checkShape(Object.assign({}, cs, { first: first, reviewers: [9] })).length);
 });
 
+test('會議紀錄版面：紀錄人員不折行、標題與內容同頁', () => {
+  const cs = byTotals([[90, 80], [90, 80], [90, 80], [90, 80], [90, 80]], 70), r = run(cs).res;
+  const ps = o => Docx.paragraphs(xmlOf(Minutes.build(T.minutes, Object.assign({}, cs, o), r)));
+  const line = o => ps(o).find(p => Docx.text(p).startsWith('參、'));
+  assert.ok(line({ recorder: '王小明' }).includes('w:pos="7190"')); // 一般姓名照範本
+  assert.ok(line({ recorder: '測試紀錄員' }).includes('w:pos="6830"'));
+  const own = ps({ recorder: '甲'.repeat(20) });
+  const at = own.findIndex(p => Docx.text(p).startsWith('參、'));
+  assert.ok(!Docx.text(own[at]).includes('紀錄') && Docx.text(own[at + 1]) === '　　紀錄：' + '甲'.repeat(20));
+  const keep = ps({}).filter(p => p.includes('<w:keepNext/><w:keepLines/>')).map(Docx.text);
+  ['拾壹', '拾貳', '拾叁', '拾肆', '不同委員之評選結果', '評選委員會或個別委員', '決議：'].forEach(t => assert.ok(keep.some(k => k.startsWith(t)), t));
+});
+
 console.log('共 ' + count + ' 項全部通過');

@@ -33,6 +33,7 @@
     const css = ['line-height:' + pt(attr(sp, 'line') || 380), 'margin:' + pt(attr(sp, 'before') || 0) + ' 0 ' + pt(attr(sp, 'after') || 0) + ' ' + pt(attr(ind, 'left') || 0)];
     if (attr(ind, 'hanging')) css.push('text-indent:-' + pt(attr(ind, 'hanging')));
     else if (attr(ind, 'firstLine')) css.push('text-indent:' + pt(attr(ind, 'firstLine')));
+    if (keeps(p)) css.push('break-after:avoid');
     if (jc) css.push('text-align:' + (jc === 'both' ? 'justify' : jc));
     let html = kids(p, 'r').map(r => run(r, ctx, attr(kid(pr, 'pStyle'), 'val'))).join('');
     if (kid(pr, 'numPr') && html) html = html.replace('>', '>' + NUM[ctx.number++] + '、'); // 範本只有一組「一、二、」自動編號
@@ -92,6 +93,7 @@
         if (Array.from(el.getElementsByTagName('w:br')).some(b => attr(b, 'type') === 'page')) { close(); sheets.push(''); return; }
         if (kid(kid(el, 'pPr'), 'pageBreakBefore')) { close(); sheets.push(''); }
         if (keeps(el) && group === null) group = '';
+        if (!keeps(el) && el.textContent.length > 100) close(); // 長段落可跨頁，只要開頭接著標題
         add(paragraph(el, ctx));
         if (!keeps(el)) close();
       }
